@@ -149,12 +149,12 @@
   const lit = rand(32, 52);
   const triColor = `hsl(${hue}, ${sat}%, ${lit}%)`;
 
-  // Darker shade for texture
-  const grainLit = Math.max(lit - rand(12, 22), 10);
+  // Darker shade for texture — push further from base for visibility
+  const grainLit = Math.max(lit - rand(18, 30), 5);
   const grainColor = `hsla(${hue}, ${sat}%, ${grainLit}%,`;
-  // Lighter shade
-  const highlightLit = Math.min(lit + rand(8, 15), 75);
-  const highlightColor = `hsla(${hue}, ${sat * 0.5}%, ${highlightLit}%,`;
+  // Lighter shade — keep saturation higher so it doesn't wash out
+  const highlightLit = Math.min(lit + rand(14, 25), 80);
+  const highlightColor = `hsla(${hue}, ${sat * 0.7}%, ${highlightLit}%,`;
 
   // Eyes — narrow slit/lens shape: very wide, very short
   // The iris/pupil is LARGER than the eye opening, just like a real eye
@@ -163,7 +163,7 @@
   const eyeHeight = eyeWidth * rand(0.28, 0.42);
   const pupilSize = eyeHeight * rand(1.1, 1.5);
   const eyeGap = rand(eyeWidth * 0.3, eyeWidth * 0.7);
-  const eyeBottomPct = rand(0.15, 0.25);
+  const eyeBottomPct = rand(0.22, 0.35);
 
   // Blinking
   const blinkInterval = rand(2000, 5000);
@@ -174,9 +174,9 @@
 
   // Texture params
   const texRegularity = rand(0, 1);         // 0=random scatter, 1=perfect grid
-  const texSpacing = rand(3, 7);            // grid cell size
-  const texAlpha = rand(0.05, 0.16);        // overall subtlety
-  const texWeight = rand(0.3, 0.8);         // stroke/dot size
+  const texSpacing = rand(3, 6);            // grid cell size
+  const texAlpha = rand(0.1, 0.24);          // subtle but visible
+  const texWeight = rand(0.4, 1.0);         // stroke/dot size
   // 0=dots, 1=brick lines, 2=diagonal hatch, 3=horizontal lines, 4=stipple noise
   const texStyle = randInt(0, 4);
 
@@ -316,6 +316,66 @@
     }
   }
 
+  ctx.restore();
+
+  // Inset shadow — organic noisy edge darkening via distance field
+  const shadowDepth = Math.min(triWidth, triHeight) * rand(0.12, 0.2);
+  const shadowAlpha = rand(0.12, 0.22);
+
+  // Edge line equations (ax + by + c > 0 = inside triangle)
+  const triVerts = [[triWidth / 2, 0], [0, triHeight], [triWidth, triHeight]];
+  const edgeEqs = [[0,1],[2,0],[1,2]].map(([i, j]) => {
+    const [x1, y1] = triVerts[i], [x2, y2] = triVerts[j];
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    return { a: dy/len, b: -dx/len, c: (x2*y1 - y2*x1)/len, ux: dx/len, uy: dy/len, ox: x1, oy: y1 };
+  });
+
+  const offscreen = document.createElement('canvas');
+  offscreen.width = canvas.width;
+  offscreen.height = canvas.height;
+  const oCtx = offscreen.getContext('2d');
+  const imgData = oCtx.createImageData(offscreen.width, offscreen.height);
+  const pix = imgData.data;
+  const sph = [rand(0, Math.PI * 2), rand(0, Math.PI * 2), rand(0, Math.PI * 2)];
+
+  for (let py = 0; py < offscreen.height; py++) {
+    for (let px = 0; px < offscreen.width; px++) {
+      const x = px / dpr, y = py / dpr;
+      let minDist = Infinity, edgePos = 0;
+      for (let e = 0; e < 3; e++) {
+        const eq = edgeEqs[e];
+        const d = eq.a * x + eq.b * y + eq.c;
+        if (d < minDist) {
+          minDist = d;
+          edgePos = (x - eq.ox) * eq.ux + (y - eq.oy) * eq.uy;
+        }
+      }
+      // Mountain-like depth variation via multi-octave sine
+      const n = 0.7 + 0.18 * Math.sin(edgePos * 0.15 + sph[0])
+                     + 0.08 * Math.sin(edgePos * 0.33 + sph[1])
+                     + 0.04 * Math.sin(edgePos * 0.61 + sph[2]);
+      const localDepth = shadowDepth * n;
+      let intensity = 0;
+      if (minDist >= 0 && minDist < localDepth) {
+        const r = minDist / localDepth;
+        intensity = (1 - r) * (1 - r); // quadratic ease-out
+      }
+      // Noise stipple: skip random pixels for grainy texture
+      if (intensity > 0 && Math.random() > 0.5 + intensity * 0.35) intensity = 0;
+      const grey = Math.round(255 * (1 - intensity * shadowAlpha));
+      const idx = (py * offscreen.width + px) * 4;
+      pix[idx] = pix[idx + 1] = pix[idx + 2] = grey;
+      pix[idx + 3] = 255;
+    }
+  }
+  oCtx.putImageData(imgData, 0, 0);
+
+  ctx.save();
+  triPath();
+  ctx.clip();
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.drawImage(offscreen, 0, 0, triWidth, triHeight);
   ctx.restore();
 
   // --- Eye tracking with saccade dynamics ---
