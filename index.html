@@ -7,12 +7,13 @@
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; }
+  body:active { cursor: grabbing; }
   body {
     display: flex;
     align-items: center;
     justify-content: center;
     background: #f5f3f0;
-    cursor: crosshair;
+    cursor: grab;
   }
   .scene { position: relative; }
   .triangle-wrap { position: relative; }
@@ -32,6 +33,7 @@
     border-radius: 50%;
     position: relative;
     overflow: hidden;
+    clip-path: inset(0 -2px);
   }
   .pupil {
     width: var(--pupil-size);
@@ -44,64 +46,35 @@
     transform: translate(-50%, -50%);
     will-change: transform;
   }
-  .lid-top, .lid-bot {
-    position: absolute;
-    left: -1px;
-    width: calc(100% + 2px);
-    height: 50%;
-    background: var(--triangle-color);
+  .eye.shut {
+    clip-path: inset(57% -2px 43% -2px);
+    transition: clip-path 0.04s ease-in;
   }
-  .lid-top {
-    top: 0;
-    transform: translateY(-100%);
+  .eye.shut-open {
+    clip-path: inset(0 -2px);
+    transition: clip-path 0.15s ease-out;
   }
-  .lid-bot {
-    bottom: 0;
-    transform: translateY(100%);
+  .eye.blink {
+    animation: blink-clip var(--blink-duration) ease-in-out;
   }
-  .eye.blink .lid-top {
-    animation: lid-top-close var(--blink-duration) ease-in-out;
+  .eye.blink-twice {
+    animation: blink-clip-twice var(--double-blink-duration) ease-in-out;
   }
-  .eye.blink .lid-bot {
-    animation: lid-bot-close var(--blink-duration) ease-in-out;
+  @keyframes blink-clip {
+    0%   { clip-path: inset(0 -2px); }
+    35%  { clip-path: inset(57% -2px 43% -2px); }
+    65%  { clip-path: inset(57% -2px 43% -2px); }
+    100% { clip-path: inset(0 -2px); }
   }
-  .eye.blink-twice .lid-top {
-    animation: lid-top-close-twice var(--double-blink-duration) ease-in-out;
-  }
-  .eye.blink-twice .lid-bot {
-    animation: lid-bot-close-twice var(--double-blink-duration) ease-in-out;
-  }
-  @keyframes lid-top-close {
-    0%   { transform: translateY(-100%); }
-    35%  { transform: translateY(0%); }
-    65%  { transform: translateY(0%); }
-    100% { transform: translateY(-100%); }
-  }
-  @keyframes lid-bot-close {
-    0%   { transform: translateY(100%); }
-    35%  { transform: translateY(0%); }
-    65%  { transform: translateY(0%); }
-    100% { transform: translateY(100%); }
-  }
-  @keyframes lid-top-close-twice {
-    0%   { transform: translateY(-100%); }
-    12%  { transform: translateY(0%); }
-    22%  { transform: translateY(0%); }
-    38%  { transform: translateY(-100%); }
-    55%  { transform: translateY(-100%); }
-    68%  { transform: translateY(0%); }
-    78%  { transform: translateY(0%); }
-    100% { transform: translateY(-100%); }
-  }
-  @keyframes lid-bot-close-twice {
-    0%   { transform: translateY(100%); }
-    12%  { transform: translateY(0%); }
-    22%  { transform: translateY(0%); }
-    38%  { transform: translateY(100%); }
-    55%  { transform: translateY(100%); }
-    68%  { transform: translateY(0%); }
-    78%  { transform: translateY(0%); }
-    100% { transform: translateY(100%); }
+  @keyframes blink-clip-twice {
+    0%   { clip-path: inset(0 -2px); }
+    12%  { clip-path: inset(57% -2px 43% -2px); }
+    22%  { clip-path: inset(57% -2px 43% -2px); }
+    38%  { clip-path: inset(0 -2px); }
+    55%  { clip-path: inset(0 -2px); }
+    68%  { clip-path: inset(57% -2px 43% -2px); }
+    78%  { clip-path: inset(57% -2px 43% -2px); }
+    100% { clip-path: inset(0 -2px); }
   }
 </style>
 </head>
@@ -113,13 +86,9 @@
     <div class="eyes">
       <div class="eye" id="eye-l">
         <div class="pupil" id="pupil-l"></div>
-        <div class="lid-top"></div>
-        <div class="lid-bot"></div>
       </div>
       <div class="eye" id="eye-r">
         <div class="pupil" id="pupil-r"></div>
-        <div class="lid-top"></div>
-        <div class="lid-bot"></div>
       </div>
     </div>
   </div>
@@ -130,9 +99,11 @@
   const rand = (min, max) => min + Math.random() * (max - min);
   const randInt = (min, max) => Math.floor(rand(min, max + 1));
 
-  // Triangle
-  const triWidth = rand(140, 220);
+  // Triangle — 50% of viewport, capped at 300×500
   const triAspect = rand(1.1, 1.35);
+  const vwWidth = Math.min(window.innerWidth * 0.5, 300);
+  const vhHeight = Math.min(window.innerHeight * 0.5, 500);
+  const triWidth = Math.min(vwWidth, vhHeight / triAspect);
   const triHeight = triWidth * triAspect;
 
   // Color — curated hue zones for rich, sophisticated tones
@@ -159,7 +130,8 @@
   // Eyes — narrow slit/lens shape: very wide, very short
   // The iris/pupil is LARGER than the eye opening, just like a real eye
   // where the eyelids clip the iris and you only see the middle portion
-  const eyeWidth = rand(20, 32);
+  const eyeScale = triWidth / 180; // baseline was ~180px
+  const eyeWidth = rand(20, 32) * eyeScale;
   const eyeHeight = eyeWidth * rand(0.28, 0.42);
   const pupilSize = eyeHeight * rand(1.1, 1.5);
   const eyeGap = rand(eyeWidth * 0.3, eyeWidth * 0.7);
@@ -381,8 +353,8 @@
   // --- Eye tracking with saccade dynamics ---
   const pupilL = document.getElementById('pupil-l');
   const pupilR = document.getElementById('pupil-r');
-  const maxOffsetX = (eyeWidth - pupilSize) * 0.4;
-  const maxOffsetY = pupilSize * 0.25;
+  const maxOffsetX = (eyeWidth - pupilSize) * 0.7;
+  const maxOffsetY = pupilSize * 0.45;
 
   // Saccade parameters (per character)
   const saccadeLatency = rand(130, 210);
@@ -401,6 +373,49 @@
   let curConverge = 0, targetConverge = 0;
   const convergeLerp = 0.06;
 
+  // Idle wander — look at random spots when no input for 3s
+  let wanderTimer = null;
+  let wanderInterval = null;
+  function startWander() {
+    wanderInterval = setTimeout(function wander() {
+      if (blind) { wanderInterval = setTimeout(wander, rand(2000, 5000)); return; }
+      if (Math.random() < 0.3) {
+        const angle = rand(0, Math.PI * 2);
+        const reach = rand(0.4, 1);
+        targetX = Math.cos(angle) * maxOffsetX * reach;
+        targetY = Math.sin(angle) * maxOffsetY * reach;
+        targetConverge = 0;
+        clearTimeout(pendingTimer);
+        pendingTimer = null;
+        triggerSaccade();
+        // Return to center after a moment
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+          targetX = 0; targetY = 0; targetConverge = 0;
+          if (!inSaccade && !pendingTimer) {
+            pendingTimer = setTimeout(triggerSaccade, saccadeLatency * rand(0.8, 1.2));
+          }
+        }, rand(800, 1800));
+      }
+      wanderInterval = setTimeout(wander, rand(2000, 5000));
+    }, rand(2000, 5000));
+  }
+  function resetWander() {
+    clearTimeout(wanderTimer);
+    clearTimeout(wanderInterval);
+    wanderInterval = null;
+    wanderTimer = setTimeout(startWander, 3000);
+  }
+  resetWander();
+
+  // Blind when lids >50% closed — eyes freeze in place
+  let blind = false;
+  function goBlind() {
+    blind = true;
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
+
   // Minimum-jerk trajectory: smooth launch, peak velocity ~40%, clean stop
   function minJerk(t) {
     const t3 = t * t * t;
@@ -418,7 +433,7 @@
     saccEndY = targetY;
     const dist = Math.sqrt(dx * dx + dy * dy);
     const maxDist = Math.sqrt(maxOffsetX * maxOffsetX + maxOffsetY * maxOffsetY);
-    saccadeDur = 30 + (dist / (maxDist || 1)) * 70;
+    saccadeDur = 50 + (dist / (maxDist || 1)) * 100;
     saccadeT0 = performance.now();
     inSaccade = true;
   }
@@ -438,9 +453,13 @@
         const cdx = targetX - curX;
         const cdy = targetY - curY;
         if (cdx * cdx + cdy * cdy > saccadeThreshold * saccadeThreshold && !pendingTimer) {
-          pendingTimer = setTimeout(triggerSaccade, saccadeLatency * rand(0.3, 0.5));
+          pendingTimer = setTimeout(triggerSaccade, saccadeLatency * rand(0.15, 0.3));
         }
       }
+    } else {
+      // Smooth pursuit drift between saccades
+      curX += (targetX - curX) * 0.04;
+      curY += (targetY - curY) * 0.04;
     }
     curConverge += (targetConverge - curConverge) * convergeLerp;
     pupilL.style.transform = `translate(calc(-50% + ${curX + curConverge}px), calc(-50% + ${curY}px))`;
@@ -450,6 +469,8 @@
   requestAnimationFrame(tick);
 
   document.addEventListener('mousemove', (e) => {
+    if (blind) return;
+    resetWander();
     const rect = document.querySelector('.eyes').getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
@@ -478,11 +499,49 @@
     }, 1200);
   });
 
+  // Click — snap eyes to click position immediately (no latency)
+  document.addEventListener('click', (e) => {
+    if (blind) return;
+    resetWander();
+    const rect = document.querySelector('.eyes').getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = e.clientX - cx;
+    const dy = e.clientY - cy;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const clamp = Math.min(dist, 200) / 200;
+    targetX = (dx / (dist || 1)) * maxOffsetX * clamp;
+    targetY = (dy / (dist || 1)) * maxOffsetY * clamp;
+
+    const proximity = Math.max(0, 1 - dist / 200);
+    targetConverge = proximity * proximity * maxOffsetX * 0.35;
+
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+    triggerSaccade();
+
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      targetX = 0;
+      targetY = 0;
+      targetConverge = 0;
+      if (!inSaccade && !pendingTimer) {
+        pendingTimer = setTimeout(triggerSaccade, saccadeLatency * rand(0.8, 1.2));
+      }
+    }, 1200);
+  });
+
   // --- Blinking ---
   const eyeL = document.getElementById('eye-l');
   const eyeR = document.getElementById('eye-r');
 
+  let blinkSuppressedUntil = 0;
+
   function doBlink() {
+    if (performance.now() < blinkSuppressedUntil) {
+      scheduleBlink();
+      return;
+    }
     if (Math.random() > blinkProb) {
       scheduleBlink();
       return;
@@ -496,6 +555,9 @@
     eyeR.classList.add(cls);
 
     const dur = isDouble ? doubleBlinkDuration : blinkDuration;
+    // Blind when lids pass 50% closed, unblind when they reopen past 50%
+    setTimeout(goBlind, dur * 0.25);
+    setTimeout(() => { blind = false; }, dur * 0.75);
     setTimeout(() => {
       eyeL.classList.remove(cls);
       eyeR.classList.remove(cls);
@@ -510,6 +572,31 @@
   }
 
   scheduleBlink();
+
+  // --- Shut eyes when triangle is clicked ---
+  canvas.addEventListener('click', (e) => {
+    e.stopPropagation(); // don't trigger the document click-to-look
+    eyeL.classList.remove('blink', 'blink-twice', 'shut-open');
+    eyeR.classList.remove('blink', 'blink-twice', 'shut-open');
+    void eyeL.offsetWidth;
+    eyeL.classList.add('shut');
+    eyeR.classList.add('shut');
+    setTimeout(goBlind, 20); // blind at 50% of 40ms close
+
+    const holdDur = rand(500, 1500);
+    setTimeout(() => {
+      eyeL.classList.remove('shut');
+      eyeR.classList.remove('shut');
+      eyeL.classList.add('shut-open');
+      eyeR.classList.add('shut-open');
+      setTimeout(() => { blind = false; }, 75); // unblind at 50% of 150ms open
+      setTimeout(() => {
+        eyeL.classList.remove('shut-open');
+        eyeR.classList.remove('shut-open');
+        blinkSuppressedUntil = performance.now() + 500;
+      }, 200);
+    }, holdDur);
+  });
 
   // --- Log generative params ---
   const texNames = ['dots', 'bricks', 'diagonal hatch', 'horizontal lines', 'stipple'];
